@@ -106,6 +106,10 @@ With their personal link \`${base}/r/{rater_token}\`, the API is \`${base}/api/r
 
 An open page updates as soon as the ranking changes.
 
+## Comments
+
+People can leave comments on items. They're under \`comments\` in an owner or personal page's JSON, and on each item in \`/results\`. With either kind of link, \`POST .../comments\` with \`{"item_id", "text"}\` adds one as that person, and \`DELETE .../comments/{id}\` removes it.
+
 ## In the browser: WebMCP
 
 Every collection page registers WebMCP tools on \`document.modelContext\` (or \`navigator.modelContext\` in older builds), so an agent with the page open can work it directly:

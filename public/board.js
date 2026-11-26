@@ -2,6 +2,7 @@
 // personal pages (/r/...) are one person's editable ranking.
 import { TIERS, UNSORTED, LOCKUP_HTML, agentPrompt, computeResults, normalizeTier, ratingStats } from "./shared.js";
 import { registerAgentTools } from "./agent.js";
+import { createVoice } from "./voice.js";
 import { readView, writeView } from "./view-url.js";
 
 const boot = JSON.parse(document.getElementById("boot").textContent);
@@ -334,6 +335,7 @@ app.innerHTML = `
     <section class="preview" role="dialog" aria-modal="true" aria-label="Reader">
       <div class="preview-head"></div>
       <div class="preview-body"></div>
+      <div class="preview-comments"></div>
       <div class="preview-bar"></div>
     </section>
   </div>`;
@@ -343,7 +345,7 @@ const actions = app.querySelector(".topbar-actions");
 const boardScroll = app.querySelector(".board-scroll");
 const reader = app.querySelector(".reader");
 const preview = app.querySelector(".preview");
-const [pHead, pBody, pBar] = preview.children;
+const [pHead, pBody, pComments, pBar] = preview.children;
 const TRASH_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
 const pointsLabel = (p) => (p > 0 ? `+${p}` : p < 0 ? `−${-p}` : "0");
 
@@ -370,6 +372,7 @@ function renderActions() {
   actions.innerHTML = `
     ${OWNER ? `<a class="btn hide-sm" href="${API}/results.csv" download title="Download a CSV of every file and everyone's grades, in points">Export</a>` : ""}
     <button class="btn hide-sm" data-act="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+    ${boot.voice ? `<button class="btn" data-act="voice" aria-pressed="${!!voice?.on}" title="Experiment: grade by talking (V)">${voice?.icon ?? ""}${voice?.on ? "Listening" : "Voice"}</button>` : ""}
     <button class="btn" data-act="agent" title="Use it with your agent">Agent</button>
     ${OWNER ? "" : `<a class="btn primary" href="/#create" data-act="new" title="Make your own tier grade">+ New</a>`}
     ${OWNER ? `<button class="btn primary" data-act="share">Share</button>` : ""}`;
@@ -431,9 +434,11 @@ function cardHtml(id, extra) {
       avg = `<span class="avg" title="Average score">${fmtAvg(extra.avg)}</span>`;
     }
   }
+  const notes = commentsOn(id).length;
+  const badge = notes ? `<span class="notes" title="${plural(notes, "comment")}">${notes} ✎</span>` : "";
   const img = it.kind === "image" ? `<img src="${fileUrl(it)}" alt="" loading="lazy" draggable="false">` : "";
   const snip = it.kind !== "image" && it.snippet ? `<span class="snip">${esc(it.snippet)}</span>` : "";
-  return `<div class="${classes.join(" ")}" data-id="${id}" role="button" tabindex="-1" aria-label="${esc(it.title)}" title="${esc(it.title)}">${img}<span class="kind">${KIND_LABEL[it.kind] || ""}</span><span class="title">${esc(it.title)}</span>${snip}${votes}${avg}</div>`;
+  return `<div class="${classes.join(" ")}" data-id="${id}" role="button" tabindex="-1" aria-label="${esc(it.title)}" title="${esc(it.title)}">${img}<span class="kind">${KIND_LABEL[it.kind] || ""}</span><span class="title">${esc(it.title)}</span>${snip}${votes}${avg}${badge}</div>`;
 }
 
 function renderBoard() {
@@ -593,7 +598,7 @@ function renderPreview() {
   reader.hidden = !(state.preview && it);
   document.body.classList.toggle("reading", !reader.hidden);
   if (reader.hidden) {
-    if (previewBodyFor) pBody.innerHTML = "";
+    if (previewBodyFor) pBody.innerHTML = pComments.innerHTML = "";
     previewBodyFor = null;
     return;
   }
@@ -613,11 +618,82 @@ function renderPreview() {
       <button class="icon-btn" data-act="prev" title="Previous (←)" aria-label="Previous">‹</button>
       <button class="icon-btn" data-act="next" title="Next (→)" aria-label="Next">›</button>
     </div>`;
+  renderComments(it);
   if (previewBodyFor !== it.id) {
     previewBodyFor = it.id;
     renderPreviewBody(it);
   }
 }
+
+// What people have said about the open item. The list is redrawn on every change; the form only when the item
+// changes, so a comment being typed survives.
+const commentsOn = (id) => (state.data.comments || []).filter((c) => c.item_id === id && (state.viewing === "everyone" || c.rater_id === state.viewing));
+
+function renderComments(it) {
+  if (pComments.dataset.item !== it.id || !pComments.firstChild) {
+    pComments.dataset.item = it.id;
+    pComments.innerHTML = `<ul></ul><form data-form="comment"><input class="input" name="text" maxlength="2000" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off"></form>`;
+  }
+  const [list, form] = pComments.children;
+  const all = commentsOn(it.id);
+  const grew = all.length > list.children.length;
+  list.hidden = !all.length;
+  list.innerHTML = all
+    .map((c) => {
+      const mine = c.rater_id === me().id;
+      const who = state.viewing === "everyone" ? `<b>${mine ? "You" : esc(c.name)}</b> ` : "";
+      return `<li><span>${who}${esc(c.text)}${c.voice ? ` <small>by voice</small>` : ""}</span>${mine || OWNER ? `<button class="icon-btn" data-remove-comment="${c.id}" aria-label="Delete this comment" title="Delete this comment">✕</button>` : ""}</li>`;
+    })
+    .join("");
+  if (grew) list.scrollTop = list.scrollHeight;
+  form.hidden = !editable();
+}
+
+async function addComment(itemId, text, byVoice = false) {
+  const made = await api("/comments", { method: "POST", json: { item_id: itemId, text, voice: byVoice } });
+  refresh();
+  return made;
+}
+async function removeComment(id) {
+  await api(`/comments/${id}`, { method: "DELETE" });
+  refresh();
+}
+
+// ---------- the voice experiment ----------
+
+const voice = boot.voice
+  ? createVoice({
+      api,
+      items,
+      colors: COLOR,
+      onScreen: () => (state.preview ? state.selected : null),
+      start: () => editable() || setViewing(me().id),
+      show: (id) => {
+        if (!editable()) setViewing(me().id);
+        select(id, { open: true });
+      },
+      grade(id, tier) {
+        if (!editable()) setViewing(me().id);
+        const was = locate(me().id, id);
+        if (was.tier === tier) return null;
+        place([{ item_id: id, tier }]);
+        return () => {
+          if (!editable()) setViewing(me().id);
+          place([{ item_id: id, ...was }]);
+        };
+      },
+      async comment(id, text) {
+        const made = await addComment(id, text, true);
+        return () => removeComment(made.id);
+      },
+      step(n) {
+        step(n);
+        if (state.selected) select(state.selected, { open: true });
+      },
+      close: () => select(null, { open: false }),
+      changed: () => state.data && renderActions(),
+    })
+  : null;
 
 function ratingsLine(it) {
   const pill = (t) => `<span class="tier-pill" style="--tier:${COLOR[t]}">${t}</span>`;
@@ -1002,6 +1078,7 @@ function openHelp() {
       <dt><kbd>Enter</kbd></dt><dd>Open or close the reader</dd>
       <dt><kbd>Space</kbd></dt><dd>Scroll the reader</dd>
       <dt><kbd>⌘</kbd> <kbd>Z</kbd></dt><dd>Undo</dd>
+      ${voice ? "<dt><kbd>V</kbd></dt><dd>Start or stop grading by voice (experiment)</dd>" : ""}
       <dt><kbd>Esc</kbd></dt><dd>Close the reader and let go of the card</dd>
     </dl>
     <p style="margin:0;color:var(--muted);font-size:12.5px">After you place a card, the next unranked one opens, so you can read, press a key, read, press a key.</p>`,
@@ -1021,6 +1098,8 @@ app.addEventListener("click", (e) => {
   if (open) return select(open.dataset.open, { open: true, scroll: false });
   const view = t.closest("[data-view]");
   if (view) return setViewing(view.dataset.view);
+  const gone = t.closest("[data-remove-comment]");
+  if (gone) return removeComment(gone.dataset.removeComment).catch((err) => toast(err.message));
   const placeBtn = t.closest("[data-place]");
   if (placeBtn && state.selected) {
     const wasUnsorted = locate(me().id, state.selected).tier === UNSORTED;
@@ -1041,6 +1120,7 @@ app.addEventListener("click", (e) => {
     newCollection();
   } else if (act === "share") openShare();
   else if (act === "agent") openAgent();
+  else if (act === "voice") voice.toggle();
   else if (act === "help") openHelp();
   else if (act === "add-files") pickFiles();
   else if (act === "table") {
@@ -1056,6 +1136,21 @@ app.addEventListener("click", (e) => {
 
 // Read-only fields (links) select themselves on focus; inline handlers are blocked by the page's CSP.
 document.addEventListener("focusin", (e) => e.target.matches?.("[data-select]") && e.target.select());
+
+app.addEventListener("submit", async (e) => {
+  if (e.target.dataset.form !== "comment") return;
+  e.preventDefault();
+  const input = e.target.text;
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  try {
+    await addComment(state.selected, text);
+  } catch (err) {
+    input.value ||= text;
+    toast(err.message);
+  }
+});
 
 app.addEventListener("focusout", (e) => {
   if (e.target.isContentEditable) saveEdit(e.target);
@@ -1088,7 +1183,10 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName)) return;
+  if (document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName)) {
+    if (e.key === "Escape" && el?.closest(".preview-comments")) el.blur();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
     e.preventDefault();
     return undo();
@@ -1099,6 +1197,7 @@ document.addEventListener("keydown", (e) => {
   if ((key === "Enter" || key === " ") && el?.closest?.("button, a, summary, iframe")) return;
 
   if (key === "?") return openHelp();
+  if (key === "v" && voice) return voice.toggle();
   if (key === "Escape") {
     if (state.tierTip) return setTierTip(null);
     select(null, { open: false, scroll: false });

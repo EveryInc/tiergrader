@@ -35,6 +35,19 @@ No dependencies to install: Node 24+ (`node:sqlite`, `node:http`). The page load
 - **Examples:** three example tier grades are seeded at startup (`public/examples.js`, also acted out by the landing-page demo). `/try/<slug>` gives each visitor a private guest ranking next to Dan's and Kate's; guests never see each other, and are cleared after two weeks.
 - Raters never see file names, so for a blind comparison give the cards neutral titles ("Post A").
 
+## Experiment: grade by voice
+
+Set `VOICE_EXPERIMENT=1` and `TYPESAFE_API_KEY` (and, for the best transcription, `OPENAI_API_KEY`) and boards get a **Voice** button. Press it, or `V`, and talk:
+
+- **Items come up as you mention them:** "let's see the spreadsheet one", "number four", or, for pictures, "the one with the yellow circle".
+- **Grades land as you say how you feel:** "this is an A", "total garbage", "intro C is an S but intro E is an F".
+- **Comments are saved in your own words** when what you say is feedback: "they should cut the last sentence".
+- **"Next one", "go back", "undo that" and "close this"** work. Everything it did is listed in the dock with its own undo.
+
+The browser streams speech straight to the transcription service (OpenAI's `gpt-live-transcribe`, or the browser's own recognition without a key). Each sentence, while it's still being said and again when it ends, goes through the server to [Jev](https://docs.typesafe.ai), which picks the item, tier and whether it's a comment, each with a probability; the page acts above the thresholds in `public/voice-engine.js`. Pictures are sent to Jev as small JPEGs alongside the text. So what people say, item titles and excerpts, and pictures leave for those services while it's on.
+
+`scripts/eval-voice.mjs` checks the questions against labelled sentences with real Jev calls. Limits: it only finds PDFs, video and HTML by title and text, not looks; only the first 64 pictures are matched by looks; calls are rate-limited per address but spend the server's keys, so it's off on the public examples.
+
 ## Keyboard
 
 Click a card to open it in the reader, then:
@@ -104,6 +117,9 @@ src/agent-docs.js    llms.txt and the per-page agent briefs
 src/pages.js         HTML shells
 public/board.js      the tier board (owner and personal pages)
 public/view-url.js   which view a page's link names (?view=, &table=, &card=)
+src/voice.js         voice experiment: transcription keys and Jev questions
+public/voice.js      voice experiment: microphone, transcript and dock
+public/voice-engine.js  sentences and what to do with Jev's answers (server, browser, tests)
 public/agent.js      WebMCP tools and window.tiergrader
 public/shared.js     tier scale and averaging (server and browser)
 public/home.js       sign in, create a collection, agent keys

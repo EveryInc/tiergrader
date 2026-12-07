@@ -34,6 +34,8 @@ export function createService(store, { broadcast = () => {} } = {}) {
     updated_at: c.updated_at,
   });
 
+  const publicComment = (c) => ({ id: c.id, item_id: c.item_id, rater_id: c.rater_id, name: c.name, text: c.text, voice: !!c.voice, created_at: c.created_at });
+
   // Each person's board as tier -> [item ids], in order. Unranked items are under "unsorted".
   function boards(items, raters, placements) {
     const out = {};
@@ -86,6 +88,7 @@ export function createService(store, { broadcast = () => {} } = {}) {
           updated_at: r.updated_at,
         })),
         placements,
+        comments: store.listComments(c.id).map(publicComment),
         results,
       };
     },
@@ -106,6 +109,7 @@ export function createService(store, { broadcast = () => {} } = {}) {
         items: items.map((it) => publicItem(it, base, false)),
         raters: visible.map((r) => ({ id: r.id, name: r.name, ranked: progress.get(r.id), total: items.length, updated_at: r.updated_at })),
         placements: placements.filter((p) => ids.has(p.rater_id)),
+        comments: store.listComments(c.id).filter((x) => ids.has(x.rater_id) || x.rater_id === rater.id).map(publicComment),
         results,
       };
     },
@@ -117,6 +121,7 @@ export function createService(store, { broadcast = () => {} } = {}) {
       const names = new Map(raters.map((r) => [r.id, r.name]));
       const itemById = new Map(items.map((it) => [it.id, it]));
       const perBoard = boards(items, raters, placements);
+      const comments = store.listComments(c.id);
       return {
         collection: collectionInfo(c),
         owner_url: links(base, c).owner_url,
@@ -130,6 +135,7 @@ export function createService(store, { broadcast = () => {} } = {}) {
           ratings_count: row.count,
           consensus_tier: row.tier,
           ratings: Object.entries(row.ratings).map(([rid, tier]) => ({ name: names.get(rid), rater_id: rid, tier })),
+          comments: comments.filter((x) => x.item_id === row.id).map((x) => ({ name: x.name, text: x.text })),
         })),
         people: raters.map((r) => ({
           rater_id: r.id,
@@ -248,6 +254,17 @@ export function createService(store, { broadcast = () => {} } = {}) {
     deleteRater(c, raterId, source) {
       store.deleteRater(c.id, raterId);
       broadcast(c.id, source);
+    },
+
+    addComment(rater, { item_id, text, voice }, source) {
+      const made = store.addComment(rater, item_id, text, voice === true);
+      broadcast(rater.collection_id, source);
+      return publicComment(made);
+    },
+
+    deleteComment(collectionId, commentId, raterId, source) {
+      store.deleteComment(collectionId, commentId, raterId);
+      broadcast(collectionId, source);
     },
 
     place(rater, moves, source) {

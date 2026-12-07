@@ -25,3 +25,8 @@ services:
         sync: false
       - key: EVERY_OAUTH_CLIENT_SECRET
         sync: false
+      # Grade by voice, for the Every team: set both to turn it on.
+      - key: TYPESAFE_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

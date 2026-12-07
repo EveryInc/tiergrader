@@ -21,6 +21,8 @@ export const LIMITS = {
   textChars: 2_000_000,
   titleChars: 200,
   nameChars: 80,
+  commentChars: 2000,
+  commentsPerRater: 2000,
 };
 
 const TEXT_EXT = new Set([
@@ -135,6 +137,17 @@ export function openStore(dataDir) {
       position INTEGER NOT NULL,
       PRIMARY KEY (rater_id, item_id)
     );
+    -- What a person said about an item: typed in the reader, or heard by the voice experiment.
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      rater_id TEXT NOT NULL REFERENCES raters(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      voice INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS comments_by_item ON comments(item_id, created_at);
+    CREATE INDEX IF NOT EXISTS comments_by_rater ON comments(rater_id);
     -- Signed-in creators (Every accounts). Raters never need one.
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -439,6 +452,31 @@ export function openStore(dataDir) {
       return q(`SELECT p.rater_id, p.item_id, p.tier, p.position FROM placements p
                 JOIN raters r ON r.id = p.rater_id WHERE r.collection_id = ?
                 ORDER BY p.rater_id, p.tier, p.position`).all(collectionId);
+    },
+
+    // ----- comments -----
+
+    listComments(collectionId) {
+      return q(`SELECT c.*, r.name FROM comments c JOIN raters r ON r.id = c.rater_id
+                WHERE r.collection_id = ? ORDER BY c.created_at, c.rowid`).all(collectionId);
+    },
+    addComment(rater, itemId, text, voice = false) {
+      const it = store.getItem(String(itemId ?? ""));
+      if (!it || it.collection_id !== rater.collection_id) throw httpError(400, "No such item in this collection.");
+      text = String(text ?? "").trim().slice(0, LIMITS.commentChars);
+      if (!text) throw httpError(400, "A comment needs some text.");
+      if (q("SELECT COUNT(*) AS n FROM comments WHERE rater_id = ?").get(rater.id).n >= LIMITS.commentsPerRater) throw httpError(400, `One person can leave at most ${LIMITS.commentsPerRater} comments here.`);
+      const id = token(12);
+      q("INSERT INTO comments (id, rater_id, item_id, text, voice, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, rater.id, it.id, text, voice ? 1 : 0, now());
+      touch(rater.collection_id);
+      return q("SELECT c.*, r.name FROM comments c JOIN raters r ON r.id = c.rater_id WHERE c.id = ?").get(id);
+    },
+    // raterId null: the owner, who can remove anyone's.
+    deleteComment(collectionId, commentId, raterId = null) {
+      const c = q("SELECT c.id, c.rater_id FROM comments c JOIN raters r ON r.id = c.rater_id WHERE c.id = ? AND r.collection_id = ?").get(commentId, collectionId);
+      if (!c || (raterId && c.rater_id !== raterId)) throw httpError(404, "No such comment of yours.");
+      q("DELETE FROM comments WHERE id = ?").run(commentId);
+      touch(collectionId);
     },
 
     // moves: [{ item_id, tier, position? }] applied in order. tier "unsorted" removes the placement.

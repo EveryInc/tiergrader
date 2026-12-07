@@ -7,6 +7,8 @@ import { createApp } from "../src/app.js";
 const PEOPLE = {
   sub: { user_id: 42, email: "kieran@example.com", name: "Kieran", subscriber: true, tier: "all_access" },
   free: { user_id: 7, email: "free@example.com", name: "Free Reader", subscriber: false, tier: "free" },
+  team: { user_id: 9, email: "Dan@Every.to", name: "Dan", subscriber: true, tier: "all_access" },
+  lookalike: { user_id: 11, email: "dan@notevery.to", name: "Not Dan", subscriber: true, tier: "all_access" },
 };
 
 let fake;
@@ -39,6 +41,7 @@ before(async () => {
     publicUrl: "",
     createKey: "",
     every: { clientId: "cid", clientSecret: "secret", baseUrl: `http://localhost:${fake.address().port}`, scope: "basic_profile" },
+    voice: { typesafeKey: "ts", openaiKey: "oa", teamDomains: ["every.to"] },
   });
   await new Promise((r) => app.listen(0, r));
   base = `http://localhost:${app.address().port}`;
@@ -279,4 +282,37 @@ test("over MCP, an agent without a key is told how to get one, and can", async (
   const { cookie } = await signIn("sub");
   await fetch(new URL(got.approve_url).pathname.replace(/^/, base), { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie }, body: "decision=approve" });
   assert.equal((await rpc("create_collection", { title: "With key" }, { authorization: `Bearer ${got.key}` })).result.isError, undefined);
+});
+
+test("voice shows only for the Every team, on any board they open", async () => {
+  const { cookie } = await signIn("sub");
+  // Made in the store: earlier tests here use up this address's allowance of new collections.
+  const c = app.store.createCollection({ title: "Voice" });
+  const made = { api_url: `${base}/api/o/${c.owner_token}`, owner_url: `${base}/o/${c.owner_token}` };
+  const api = new URL(made.api_url).pathname;
+  await post(`${api}/items`, { items: [{ title: "A", text: "a" }] });
+  const [r] = (await (await post(`${api}/raters`, { names: ["Dan"] })).json()).raters;
+  const rater = `/api${new URL(r.url).pathname}`;
+  const page = async (path, headers) => {
+    const res = await fetch(base + path, { headers });
+    const html = await res.text();
+    return { voice: JSON.parse(html.match(/<script id="boot" type="application\/json">(.*?)<\/script>/)[1]).voice, csp: res.headers.get("content-security-policy") };
+  };
+  const team = (await signIn("team")).cookie;
+  for (const who of [{}, { cookie }, { cookie: (await signIn("lookalike")).cookie }]) {
+    for (const path of [new URL(made.owner_url).pathname, new URL(r.url).pathname]) {
+      const p = await page(path, who);
+      assert.equal(p.voice, false);
+      assert.ok(!p.csp.includes("openai"));
+    }
+    assert.equal((await post(`${rater}/voice/detect`, { said: " " }, who)).status, 404);
+  }
+  for (const path of [new URL(made.owner_url).pathname, new URL(r.url).pathname]) {
+    const p = await page(path, { cookie: team });
+    assert.equal(p.voice, true);
+    assert.ok(p.csp.includes("wss://api.openai.com"));
+  }
+  // Past the gate (an empty sentence is the request's own fault), and never from another site.
+  assert.equal((await post(`${rater}/voice/detect`, { said: " " }, { cookie: team })).status, 400);
+  assert.equal((await post(`${rater}/voice/detect`, { said: "hi" }, { cookie: team, origin: "https://evil.example" })).status, 403);
 });

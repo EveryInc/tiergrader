@@ -8,8 +8,8 @@ import { createVoice } from "../src/voice.js";
 import { decide } from "../public/voice-engine.js";
 import { EXAMPLES } from "../public/examples.js";
 
-const voice = createVoice({ enabled: true, typesafeKey: process.env.TYPESAFE_API_KEY, model: process.env.JEV_MODEL || undefined });
-if (!voice.enabled) throw new Error("Set TYPESAFE_API_KEY.");
+if (!process.env.TYPESAFE_API_KEY) throw new Error("Set TYPESAFE_API_KEY.");
+const voice = createVoice({ typesafeKey: process.env.TYPESAFE_API_KEY, model: process.env.JEV_MODEL || undefined });
 const load = (slug) => {
   const ex = EXAMPLES.find((e) => e.slug === slug);
   return { collection: ex, items: ex.items.map((it, i) => ({ id: `i${i + 1}`, n: i + 1, title: it.title, kind: it.filename?.endsWith(".svg") ? "image" : "markdown", snippet: String(it.filename?.endsWith(".svg") ? "" : it.text ?? "").replace(/\s+/g, " ").slice(0, 280) })) };

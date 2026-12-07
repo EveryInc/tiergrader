@@ -95,7 +95,7 @@ test("the server's keys never reach the page, and a failed picture request still
   const sent = [];
   const answer = { answers: { item: { choice: "none", probabilities: { none: 1 } }, tier: { choice: "none", probabilities: { none: 1 } }, verdict: { noul: 0 }, comment: { noul: 0 }, command: { choice: "none", probabilities: { none: 1 } } } };
   const voice = createVoice({
-    enabled: true, typesafeKey: "ts-secret", openaiKey: "oa-secret",
+    typesafeKey: "ts-secret", openaiKey: "oa-secret",
     fetch: async (url, init) => {
       const body = JSON.parse(init.body);
       sent.push({ url, body });
@@ -103,7 +103,7 @@ test("the server's keys never reach the page, and a failed picture request still
       return body.assets ? new Response("no", { status: 400 }) : Response.json(answer);
     },
   });
-  assert.deepEqual(await voice.session({ title: "<b>" }, items), { stt: "openai", key: "ek_short" });
+  assert.deepEqual(await voice.session({ title: "<b>" }, items), { key: "ek_short" });
   assert.equal(sent[0].body.expires_after.seconds, 60);
   voice.putThumb("r", "i1", Buffer.from([0xff, 0xd8, 1]));
   assert.throws(() => voice.putThumb("r", "i1", Buffer.from("<svg>")), /JPEG/);
@@ -147,14 +147,17 @@ test("comments: yours to add and remove, the owner's to moderate, hidden with ra
   });
 });
 
-test("voice is off unless turned on, and never for guests", async () => {
+test("voice needs both keys, and never shows for guests", async () => {
   const csp = (r) => r.headers.get("content-security-policy");
-  await serve({ voice: { enabled: false, typesafeKey: "k", openaiKey: "k" } }, async ({ call, raters: [kieran], owner }) => {
-    assert.equal((await call("POST", `${kieran}/voice/detect`, { said: "hi" })).status, 404);
-    const page = await call("GET", owner);
-    assert.ok(page.body.includes('"voice":false') && !csp(page).includes("openai"));
-  });
-  await serve({ voice: { enabled: true, typesafeKey: "k", openaiKey: "secret-oa" }, seedExamples: true }, async ({ call, raters: [kieran], owner, server }) => {
+  for (const keys of [{ typesafeKey: "k" }, { openaiKey: "k" }, {}]) {
+    await serve({ voice: keys }, async ({ call, raters: [kieran], owner }) => {
+      assert.equal((await call("POST", `${kieran}/voice/detect`, { said: "hi" })).status, 404);
+      const page = await call("GET", owner);
+      assert.ok(page.body.includes('"voice":false') && !csp(page).includes("openai"));
+    });
+  }
+  // A server with no sign-in that isn't public is someone's own machine: whoever runs it gets voice.
+  await serve({ voice: { typesafeKey: "k", openaiKey: "secret-oa" }, seedExamples: true }, async ({ call, raters: [kieran], owner, server }) => {
     const page = await call("GET", owner);
     assert.ok(page.body.includes('"voice":true') && csp(page).includes("wss://api.openai.com") && !page.body.includes("secret-oa"));
     assert.ok(!csp(await call("GET", "/")).includes("openai"));

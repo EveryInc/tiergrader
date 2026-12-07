@@ -80,9 +80,10 @@ export function createApp({
     scope: process.env.EVERY_OAUTH_SCOPE || "basic_profile",
   },
   allowOpen = process.env.ALLOW_OPEN_CREATE === "1",
-  // The voice experiment: off unless it's asked for, so keys in the environment never turn it on by themselves.
+  // Voice grading: on when both keys are set, and only for the Every team (signed in with an email at one of
+  // these domains), since every use spends the server's own credit.
   voice: voiceOptions = {
-    enabled: process.env.VOICE_EXPERIMENT === "1",
+    teamDomains: (process.env.VOICE_TEAM_DOMAINS || "every.to").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean),
     typesafeKey: process.env.TYPESAFE_API_KEY || "",
     openaiKey: process.env.OPENAI_API_KEY || "",
     model: process.env.JEV_MODEL || undefined,
@@ -108,6 +109,18 @@ export function createApp({
 
   const service = createService(store, { broadcast });
   const voice = createVoice(voiceOptions);
+  const teamDomains = voiceOptions.teamDomains ?? ["every.to"];
+  // Who may use voice: someone signed in with Every whose email is at a team domain. A server with no sign-in at
+  // all is someone's own machine (a public one refuses to start that way without ALLOW_OPEN_CREATE), so there,
+  // whoever runs it.
+  const openLocal = auth.mode === "open" && !(hosted || publicUrl.startsWith("https://"));
+  const isTeam = (req) => {
+    if (openLocal) return true;
+    if (auth.mode !== "every") return false;
+    const email = String(auth.currentUser(req)?.email || "").toLowerCase();
+    return teamDomains.some((d) => email.endsWith(`@${d}`));
+  };
+  const voiceFor = (req, rater) => voice.enabled && !rater?.guest && isTeam(req);
   const PAGE_CSP = pageCsp(""); // most pages only talk to us
   const VOICE_CSP = pageCsp(" wss://api.openai.com"); // the page streams its own microphone to transcription
   const handleMcp = createMcpHandler({ store, service, version: VERSION });
@@ -145,7 +158,7 @@ export function createApp({
       // Chrome's WebMCP origin trial: turns document.modelContext on for every visitor, no flags needed.
       ...(originTrialToken ? { "origin-trial": originTrialToken } : {}),
     });
-  const boardCsp = () => ({ csp: voice.enabled && voice.stt === "openai" ? VOICE_CSP : PAGE_CSP });
+  const boardCsp = (withVoice) => ({ csp: withVoice ? VOICE_CSP : PAGE_CSP });
   const markdown = (res, body) => send(res, 200, body, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store", ...CORS });
 
   async function readBody(req, limit) {
@@ -202,7 +215,7 @@ export function createApp({
 
   // Comments and the voice experiment work the same on owner and personal pages. c: the collection, rater:
   // whose page it is. Returns false when the path is something else.
-  async function personRoute(req, res, sub, { c, rater, owner, source }) {
+  async function personRoute(req, res, sub, { c, rater, owner, source, base }) {
     const method = req.method;
     let s;
     if (sub === "/comments" && method === "POST") {
@@ -215,8 +228,9 @@ export function createApp({
       return true;
     }
     if (!sub.startsWith("/voice/")) return false;
-    // Every call here spends the server's own credit, so: not for guests on the examples, and limited per address.
-    if (!voice.enabled || rater.guest) throw httpError(404, "The voice experiment isn't on here.");
+    // Every call here spends the server's own credit, so: only for the team, from tiergrader's own pages, and limited per address.
+    if (!voiceFor(req, rater)) throw httpError(404, "Voice grading isn't on for you here.");
+    if (!auth.sameOrigin(req, base)) throw httpError(403, "Cross-site request refused.");
     if (sub === "/voice/session" && method === "POST") {
       if (tooMany(req, "voice-session", 6)) throw httpError(429, "Too many voice sessions from here. Try again in a minute.");
       json(res, 200, await voice.session(c, store.listItems(c.id)));
@@ -394,7 +408,8 @@ export function createApp({
         const as = wants(req, url);
         if (as === "json") return json(res, 200, view);
         if (as === "md") return markdown(res, ownerBrief(base, view));
-        return html(res, 200, boardPage({ title: c.title, boot: { role: "owner", token: m[1], me: signedInName(req), voice: voice.enabled }, brief: ownerBrief(base, view) }), boardCsp());
+        const withVoice = voiceFor(req, null);
+        return html(res, 200, boardPage({ title: c.title, boot: { role: "owner", token: m[1], me: signedInName(req), voice: withVoice }, brief: ownerBrief(base, view) }), boardCsp(withVoice));
       }
       if ((m = path.match(/^\/r\/([0-9a-z]+)$/))) {
         const r = store.raterByToken(m[1]);
@@ -404,7 +419,8 @@ export function createApp({
         if (as === "json") return json(res, 200, view);
         const brief = raterBrief(base, view, service.raterBoard(r, base));
         if (as === "md") return markdown(res, brief);
-        return html(res, 200, boardPage({ title: view.collection.title, boot: { role: "rater", token: m[1], me: signedInName(req), voice: voice.enabled && !r.guest }, brief }), boardCsp());
+        const withVoice = voiceFor(req, r);
+        return html(res, 200, boardPage({ title: view.collection.title, boot: { role: "rater", token: m[1], me: signedInName(req), voice: withVoice }, brief }), boardCsp(withVoice));
       }
       if ((m = path.match(/^\/j\/([0-9a-z]+)$/))) {
         const c = store.collectionByInvite(m[1]);
@@ -552,7 +568,7 @@ export function createApp({
           return json(res, 200, { deleted: c.id });
         }
       }
-      if (/^\/(comments|voice)(\/|$)/.test(sub) && (await personRoute(req, res, sub, { c, rater: store.ownerRater(c), owner: true, source }))) return;
+      if (/^\/(comments|voice)(\/|$)/.test(sub) && (await personRoute(req, res, sub, { c, rater: store.ownerRater(c), owner: true, source, base }))) return;
       if (sub === "/place" && method === "POST") {
         // The owner's own ranking.
         const body = await readJson(req);
@@ -604,7 +620,7 @@ export function createApp({
       if (sub === "" && method === "GET") return json(res, 200, service.raterView(r, base));
       if (sub === "/board" && method === "GET") return json(res, 200, service.raterBoard(r, base));
       if ((s = sub.match(/^\/items\/([0-9a-z]+)$/)) && method === "GET") return json(res, 200, service.readItem(r.collection_id, s[1], base));
-      if (/^\/(comments|voice)(\/|$)/.test(sub) && (await personRoute(req, res, sub, { c: store.getCollection(r.collection_id), rater: r, owner: false, source }))) return;
+      if (/^\/(comments|voice)(\/|$)/.test(sub) && (await personRoute(req, res, sub, { c: store.getCollection(r.collection_id), rater: r, owner: false, source, base }))) return;
       if (sub === "/place" && method === "POST") {
         const body = await readJson(req);
         const moves = Array.isArray(body) ? body : body.moves ?? [body];

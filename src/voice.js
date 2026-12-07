@@ -151,8 +151,9 @@ export function readAnswers({ text, pictures, items, onScreen, named }) {
   };
 }
 
-export function createVoice({ enabled, typesafeKey, openaiKey, model = "jev-1.14.0", sttModel = "gpt-live-transcribe", fetch = globalThis.fetch }) {
-  const on = !!(enabled && typesafeKey);
+// On only with both keys: OpenAI for live transcription, TypeSafe for Jev.
+export function createVoice({ typesafeKey, openaiKey, model = "jev-1.14.0", sttModel = "gpt-live-transcribe", fetch = globalThis.fetch }) {
+  const on = !!(typesafeKey && openaiKey);
   // Small JPEGs the page makes of its pictures (the server has no image library). Kept per person, so nobody can
   // swap what someone else's Jev sees; oldest out first. A page re-sends any the server has lost.
   const cache = new Map();
@@ -188,11 +189,9 @@ export function createVoice({ enabled, typesafeKey, openaiKey, model = "jev-1.14
 
   return {
     enabled: on,
-    stt: openaiKey ? "openai" : "browser",
 
     // A key the page uses to open its own transcription socket; it must connect within a minute.
     async session(collection, items) {
-      if (!openaiKey) return { stt: "browser" };
       const safe = (s) => clip(s, 60).replace(/[<>]/g, "");
       const keywords = [...new Set(items.map((it) => safe(it.title)).filter(Boolean))].slice(0, 60);
       let res;
@@ -224,7 +223,7 @@ export function createVoice({ enabled, typesafeKey, openaiKey, model = "jev-1.14
         console.error("Transcription key:", res.status, (await res.text()).slice(0, 400));
         throw httpError(502, "Couldn't start live transcription.");
       }
-      return { stt: "openai", key: (await res.json()).value };
+      return { key: (await res.json()).value };
     },
 
     putThumb(raterId, itemId, buf) {

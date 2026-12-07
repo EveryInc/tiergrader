@@ -100,46 +100,6 @@ async function openaiSource(key, on) {
   return stop;
 }
 
-// Without a transcription key on the server: the browser's own speech recognition (Chrome, Edge, Safari).
-async function browserSource(on) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) throw new Error("This browser has no speech recognition. Try Chrome or Safari.");
-  let stopped = false;
-  let run = 0;
-  let began = 0;
-  let quick = 0;
-  const rec = new SR();
-  rec.continuous = rec.interimResults = true;
-  rec.lang = navigator.language || "en-US";
-  rec.onresult = (e) => {
-    for (let i = e.resultIndex; i < e.results.length; i++) on.text(`b${run}-${i}`, e.results[i][0].transcript.trim(), e.results[i].isFinal);
-  };
-  const fail = (message) => {
-    if (stopped) return;
-    stopped = true;
-    on.end(new Error(message), { retry: false });
-  };
-  rec.onerror = (e) => {
-    if (["not-allowed", "service-not-allowed"].includes(e.error)) fail("The browser blocked the microphone or speech recognition.");
-    else if (e.error === "audio-capture") fail("No microphone found.");
-  };
-  // Browsers stop after a while of silence; carry on, unless it keeps stopping at once.
-  rec.onend = () => {
-    if (stopped) return;
-    quick = Date.now() - began < 1000 ? quick + 1 : 0;
-    if (quick > 3) return fail("The browser's speech recognition keeps stopping.");
-    run++;
-    began = Date.now();
-    rec.start();
-  };
-  began = Date.now();
-  rec.start();
-  return () => {
-    stopped = true;
-    rec.stop();
-  };
-}
-
 // ---------- pictures ----------
 
 // Jev takes JPEGs with sides of 280 to 1568 px: fit the picture in 448, and pad whichever side is shorter than 280.
@@ -317,9 +277,9 @@ export function createVoice(host) {
         heard();
       },
       level: (v) => dock.style.setProperty("--level", v.toFixed(2)),
-      end: (err, { retry = true } = {}) => {
+      end: (err) => {
         if (mine !== epoch) return;
-        if (!retry || retries >= 3) return stop(err.message);
+        if (retries >= 3) return stop(err.message);
         retries++;
         status("Reconnecting…");
         setTimeout(() => mine === epoch && connect(mine).catch((e) => mine === epoch && stop(e.message)), 800 * retries);
@@ -331,7 +291,7 @@ export function createVoice(host) {
       renderText();
       pump();
     };
-    const stopper = s.stt === "openai" ? await openaiSource(s.key, handlers) : await browserSource(handlers);
+    const stopper = await openaiSource(s.key, handlers);
     if (mine !== epoch) return stopper(); // stopped while connecting
     stopSource = stopper;
     status("Listening");

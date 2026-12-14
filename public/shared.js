@@ -1,13 +1,14 @@
 // Shared by the server and the browser: the tier scale and how rankings are combined.
 
-// meaning: the one line behind each tier's ⓘ bubble. Worded for anything people grade, not just AI output.
+// meaning: a one- or two-word label, shown in each tier's ⓘ bubble and on the reader's tier buttons. One rubric for
+// every collection.
 export const TIERS = [
-  { id: "S", points: 4, color: "#ff7f7f", meaning: "Exceptional. The best of the best." },
-  { id: "A", points: 3, color: "#ffbf7f", meaning: "Excellent. Close to the best." },
-  { id: "B", points: 2, color: "#ffdf7f", meaning: "Good. Solid and above average." },
-  { id: "C", points: 1, color: "#ffff7f", meaning: "Average. Does the job." },
-  { id: "D", points: 0, color: "#bfff7f", meaning: "Weak. Below average." },
-  { id: "F", points: -1, color: "#7fbfff", meaning: "Fails. Unusable." },
+  { id: "S", points: 4, color: "#ff7f7f", meaning: "Superhuman" },
+  { id: "A", points: 3, color: "#ffbf7f", meaning: "Excellent" },
+  { id: "B", points: 2, color: "#ffdf7f", meaning: "Above average" },
+  { id: "C", points: 1, color: "#ffff7f", meaning: "Average" },
+  { id: "D", points: 0, color: "#bfff7f", meaning: "Below average" },
+  { id: "F", points: -1, color: "#7fbfff", meaning: "Slop" },
 ];
 
 export const UNSORTED = "unsorted"; // shown to people as "Unranked"; the API accepts either word

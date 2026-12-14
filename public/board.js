@@ -611,7 +611,7 @@ function renderPreview() {
       <button class="icon-btn" data-act="close" title="Close (Esc)" aria-label="Close">✕</button>`;
   }
   const placeRow = editable()
-    ? `<div class="tier-buttons">${TIERS.map((t) => `<button class="tier-btn" style="--tier:${t.color}" data-place="${t.id}" aria-pressed="${locate(me().id, it.id).tier === t.id}" title="${t.id}: ${esc(t.meaning)} (${t.points} pts) · press ${t.id} or ${t.points === -1 ? "−" : t.points}">${t.id}</button>`).join("")}</div>`
+    ? `<div class="tier-buttons">${TIERS.map((t) => `<button class="tier-btn" style="--tier:${t.color}" data-place="${t.id}" aria-pressed="${locate(me().id, it.id).tier === t.id}" aria-label="${t.id}: ${esc(t.meaning)}, ${pointsLabel(t.points)} ${Math.abs(t.points) === 1 ? "point" : "points"}" title="${t.id}: ${esc(t.meaning)} (${pointsLabel(t.points)} pts) · press ${t.id} or ${t.points === -1 ? "−" : t.points}"><span class="pts" aria-hidden="true">${pointsLabel(t.points)}</span><span class="letter" aria-hidden="true">${t.id}</span><span class="meaning" aria-hidden="true">${esc(t.meaning)}</span></button>`).join("")}</div>`
     : `<div class="ratings-line">${ratingsLine(it)}</div>`;
   pBar.innerHTML = `${placeRow}
     <div class="preview-nav">

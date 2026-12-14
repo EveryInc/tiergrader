@@ -27,7 +27,7 @@ const ITEM_QUESTION =
   "Words like this, it, that one, or an opinion that names nothing, mean `on_screen`. `said_before` is only background.";
 const NONE_MEANS = "No item: small talk, thinking aloud about something else, or it can't be told which item is meant";
 const TIER_OPTIONS = {
-  ...Object.fromEntries(TIERS.map((t) => [t.id, `${t.id} tier, ${t.meaning} Also when the speaker says the letter ${t.id}.`])),
+  ...Object.fromEntries(TIERS.map((t) => [t.id, `${t.id} tier, ${t.meaning}. Also when the speaker says the letter ${t.id}.`])),
   [NONE]: "No overall verdict: a question, a request to see something, a plain description, a point about one detail, or still undecided",
 };
 

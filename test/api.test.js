@@ -357,3 +357,11 @@ test("on an open server, agents are told they need no key", async () => {
   assert.equal(r.body.status, "not_needed");
   assert.equal((await call("GET", "/approve/abc")).status, 404);
 });
+
+test("one rubric for every collection: six tiers, their labels and points, as raters receive them", async () => {
+  const { kieran } = await setup();
+  const view = (await call("GET", `/api/r/${kieran}`)).body;
+  assert.deepEqual(view.tiers.map((t) => [t.id, t.meaning, t.points]), [
+    ["S", "Superhuman", 4], ["A", "Excellent", 3], ["B", "Above average", 2], ["C", "Average", 1], ["D", "Below average", 0], ["F", "Slop", -1],
+  ]);
+});

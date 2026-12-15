@@ -28,7 +28,7 @@
 html, body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-3); }
 a:hover { text-decoration-color: var(--ink); }
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
 input, textarea { font: inherit; color: var(--ink); }
 code { font: 0.9em var(--mono); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -236,12 +236,16 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
 .preview-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 32px; border-top: 1px solid var(--line); background: var(--panel); }
 .preview-nav { display: flex; gap: 2px; margin-left: auto; flex: none; }
 .preview-head .head-nav { display: none; }
+.reader-progress { flex: none; align-self: center; padding: 0 8px; color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+.pool-head .grade-next { display: none; }
 .tier-buttons { display: flex; gap: 6px; align-items: center; }
 .tier-btn {
   width: 46px; height: 40px; border: 1px solid color-mix(in srgb, var(--tier) 70%, var(--ink)); background: color-mix(in srgb, var(--tier) 40%, var(--page));
   color: var(--ink); font: 500 20px/1 var(--serif); cursor: pointer; display: grid; place-items: center;
 }
-.tier-btn:hover { background: var(--tier); }
+/* Only with a real pointer: on touch screens :hover sticks where you tapped, and would make the next item's button
+   look already chosen. */
+@media (hover: hover) { .tier-btn:hover { background: var(--tier); } }
 .tier-btn[aria-pressed="true"] { background: var(--tier); border: 2px solid var(--ink); }
 .ratings-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--ink-2); font-size: 14px; min-width: 0; }
 .ratings-line .who { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 13px; }
@@ -475,9 +479,16 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
   /* dvh, not vh: the visible height, so the tray never covers the tiers when the browser's bars are showing. */
   .pool { max-height: 36vh; max-height: 36dvh; }
   .tier-tip { white-space: normal; max-width: calc(100vw - var(--label-w) - 40px); }
-  /* A sheet from the bottom. dvh is the height you can actually see, so the tier buttons stay above the browser's toolbar. */
-  .reader { padding: 0; place-items: end stretch; }
-  .preview, .preview.fill { width: 100%; height: 88vh; max-height: 88vh; height: 88dvh; max-height: 88dvh; border-width: 1px 0 0; }
+  /* The reader takes the whole screen. The reader is fixed to the visible viewport, so sizing to it (not to vh, which
+     counts the space under the browser's toolbar) keeps the tier buttons on screen. */
+  .reader { padding: 0; place-items: stretch; }
+  .preview, .preview.fill { width: 100%; height: 100%; max-height: 100%; min-height: 0; border-width: 0; }
+  /* The hint above talks about keys; phones get one obvious way in instead. */
+  .pool-head { align-items: center; flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+  .pool-head .grade-next { display: inline-flex; margin-left: auto; height: 34px; }
+  .pool-head .grade-next ~ .btn { margin-left: 0; }
+  .preview-comments { position: relative; }
+  .preview-comments > .toast { position: absolute; left: 50%; bottom: calc(100% + 10px); width: max-content; max-width: calc(100% - 24px); }
   .preview-head { padding: 12px 8px 10px 18px; align-items: center; }
   .preview-head .icon-btn { width: 40px; height: 40px; font-size: 20px; }
   .preview-head .head-nav { display: flex; }
@@ -497,8 +508,7 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
   .preview-comments { padding: 8px 12px; }
   .preview-bar .tier-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .preview-bar .tier-btn { min-height: 54px; }
-  /* While reading, the sheet's tier buttons are at the bottom, so the "→ S tier" note shows at the top instead. */
-  body.reading .toast { top: 12px; bottom: auto; }
+
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "demo" "form"; margin-top: 32px; }
   .hero h1 { font-size: 40px; }
   .create-row { flex-direction: column; }

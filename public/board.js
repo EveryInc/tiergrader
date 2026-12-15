@@ -77,8 +77,9 @@ let toastTimer;
 function toast(message, { action, onAction, sticky = false } = {}) {
   let el = document.querySelector(".toast");
   if (!el) el = Object.assign(document.createElement("div"), { className: "toast", role: "status" });
-  // Inside an open modal dialog, or it would sit under the backdrop.
-  (document.querySelector("dialog[open]") || document.body).append(el);
+  // Inside an open modal dialog, or it would sit under the backdrop. Inside the open reader too, so on phones it can
+  // float just above the comment box and tier buttons instead of over them.
+  (document.querySelector("dialog[open]") || document.querySelector(".reader:not([hidden]) .preview-comments") || document.body).append(el);
   el.innerHTML = `<span>${esc(message)}</span>${action ? `<button type="button">${esc(action)}</button>` : ""}`;
   if (action) el.querySelector("button").onclick = () => { el.remove(); onAction(); };
   clearTimeout(toastTimer);
@@ -218,7 +219,14 @@ function place(moves, { animate = true, record = true, advanceFrom = null } = {}
   if (state.preview && moves.length === 1) {
     const it = byId.get(moves[0].item_id);
     const where = moves[0].tier === UNSORTED ? "Unranked" : `${moves[0].tier} tier`;
-    toast(advanceFrom && !next ? `${it.title} → ${where}. That's everything ranked.` : `${it.title} → ${where}`);
+    // Undo right there, for touch screens with no keyboard: it takes the grade back and returns to that item.
+    toast(advanceFrom && !next ? `${it.title} → ${where}. That's everything ranked.` : `${it.title} → ${where}`, {
+      action: record ? "Undo" : undefined,
+      onAction: () => {
+        if (state.preview) select(it.id);
+        undo();
+      },
+    });
   }
   save(moves);
   return true;
@@ -475,7 +483,7 @@ function renderBoard() {
       ? "Each card sits in the tier nearest its average"
       : `${esc(raterName(state.viewing))}'s ranking · read-only`;
   html += `<section class="pool${left ? "" : " empty"}">
-    <div class="pool-head"><h2>Unranked</h2><span class="count">${left}</span><span class="hint">${hint}</span>${OWNER ? `<button class="btn small" data-act="add-files">+ Add files</button>` : ""}</div>
+    <div class="pool-head"><h2>Unranked</h2><span class="count">${left}</span><span class="hint">${hint}</span>${edit && left ? `<button class="btn primary grade-next" data-act="grade-next">${left === items().length ? "Start grading" : "Keep grading"} →</button>` : ""}${OWNER ? `<button class="btn small" data-act="add-files">+ Add files</button>` : ""}</div>
     <div class="tier-drop" data-tier="${UNSORTED}">${lists[UNSORTED].map((id) => cardHtml(id, extra?.get(id))).join("")}</div>
     ${edit && !left ? `<div class="pool-done">All ${items().length} ranked. Drag cards any time to change your mind.</div>` : ""}
   </section>`;
@@ -612,6 +620,7 @@ function renderPreview() {
     pHead.innerHTML = `
       <h2 ${OWNER ? `contenteditable="plaintext-only" spellcheck="false" data-edit-item="${it.id}" title="Rename"` : ""}>${esc(it.title)}</h2>
       ${OWNER ? `<button class="icon-btn" data-act="remove-item" title="Remove from collection" aria-label="Remove from collection">${TRASH_ICON}</button>` : ""}
+      ${editable() ? `<span class="reader-progress" title="How many you've graded">${rankedCount(me().id)} / ${items().length}</span>` : ""}
       <div class="preview-nav head-nav">${navButtons}</div>
       <button class="icon-btn" data-act="close" title="Close (Esc)" aria-label="Close">✕</button>`;
   }
@@ -1129,6 +1138,9 @@ app.addEventListener("click", (e) => {
     state.table = !state.table;
     render();
     syncUrl();
+  } else if (act === "grade-next") {
+    const id = nextUnsorted(null);
+    if (id) select(id, { open: true, scroll: false });
   } else if (act === "prev") step(-1);
   else if (act === "next") step(1);
   else if (act === "close") select(null, { open: false });

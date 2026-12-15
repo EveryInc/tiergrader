@@ -235,6 +235,7 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
 .preview-body .fileinfo { padding: 48px 24px; text-align: center; color: var(--ink-2); display: grid; gap: 14px; justify-items: center; }
 .preview-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 32px; border-top: 1px solid var(--line); background: var(--panel); }
 .preview-nav { display: flex; gap: 2px; margin-left: auto; flex: none; }
+.preview-head .head-nav { display: none; }
 .tier-buttons { display: flex; gap: 6px; align-items: center; }
 .tier-btn {
   width: 46px; height: 40px; border: 1px solid color-mix(in srgb, var(--tier) 70%, var(--ink)); background: color-mix(in srgb, var(--tier) 40%, var(--page));
@@ -268,7 +269,7 @@ body.reading { overflow: hidden; }
 /* ---------- dialogs ---------- */
 dialog {
   border: 1px solid var(--ink); background: var(--page); color: var(--ink); padding: 0; width: min(620px, calc(100vw - 32px));
-  box-shadow: 0 30px 80px rgba(18, 18, 18, .25); max-height: calc(100vh - 64px);
+  box-shadow: 0 30px 80px rgba(18, 18, 18, .25); max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px);
 }
 dialog::backdrop { background: rgba(18, 18, 18, .52); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 8px; }
@@ -447,20 +448,40 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
-  :root { --card-w: 118px; --card-h: 56px; --label-w: 48px; }
+  /* Three cards across, in the tiers and in the tray, on a ~360-430px phone. */
+  :root { --card-w: 104px; --card-h: 56px; --label-w: 48px; }
+  /* iOS zooms the page in on any field under 16px when it's focused. */
+  .input, .preview-comments .input { font-size: 16px; }
   .topbar { padding: 10px 14px; gap: 10px; }
   .topbar .lockup .every-logo, .topbar .lockup-sep, .topbar .hide-sm { display: none; }
   .title-wrap { padding-left: 0; border-left: 0; }
-  .topbar { flex-wrap: wrap; }
-  .people { order: 3; flex-basis: 100%; max-width: none; }
-  .topbar .me { max-width: 88px; font-size: 13px; }
-  .title-wrap { min-width: 0; }
+  /* Two rows: the title (and your name), then whose ranking beside the buttons. */
+  .topbar { flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .topbar::after { content: ""; order: 2; flex-basis: 100%; }
+  .topbar .lockup .product { font-size: 19px; }
+  .title-wrap { min-width: 0; flex: 1 1 0; }
+  .title-wrap h1 { font-size: 18px; }
+  .title-wrap p { font-size: 12.5px; }
+  .topbar .me { order: 1; max-width: 88px; font-size: 13px; }
+  /* At least room for a chip or two; on the narrowest phones the buttons drop to a row of their own instead. The
+     "2 of 3 rated" summary gives way to the chips, which carry each person's count. */
+  .people { order: 3; flex: 1 1 200px; max-width: none; }
+  .people-sum { display: none; }
+  .topbar-actions { order: 4; gap: 6px; margin-left: auto; }
+  .topbar-actions .btn { height: 30px; padding: 0 10px; font-size: 13px; }
   .board-scroll { padding: 12px 12px 12px; }
   .tier-label .letter { font-size: 28px; }
   .pool-head .hint { display: none; }
+  /* dvh, not vh: the visible height, so the tray never covers the tiers when the browser's bars are showing. */
+  .pool { max-height: 36vh; max-height: 36dvh; }
+  .tier-tip { white-space: normal; max-width: calc(100vw - var(--label-w) - 40px); }
+  /* A sheet from the bottom. dvh is the height you can actually see, so the tier buttons stay above the browser's toolbar. */
   .reader { padding: 0; place-items: end stretch; }
-  .preview, .preview.fill { width: 100%; height: 88vh; max-height: 88vh; border-width: 1px 0 0; }
-  .preview-head { padding: 16px 12px 12px 18px; }
+  .preview, .preview.fill { width: 100%; height: 88vh; max-height: 88vh; height: 88dvh; max-height: 88dvh; border-width: 1px 0 0; }
+  .preview-head { padding: 12px 8px 10px 18px; align-items: center; }
+  .preview-head .icon-btn { width: 40px; height: 40px; font-size: 20px; }
+  .preview-head .head-nav { display: flex; }
+  .preview-bar .bar-nav { display: none; }
   .preview-head h2 { font-size: 24px; }
   .preview-body .doc, .preview-body pre.plain { padding: 18px 18px 48px; font-size: 16px; }
   .preview-bar { padding: 10px 12px; gap: 8px; }
@@ -475,6 +496,9 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
   body.voice-on .preview, body.voice-on .preview.fill { height: 100%; max-height: 100%; }
   .preview-comments { padding: 8px 12px; }
   .preview-bar .tier-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preview-bar .tier-btn { min-height: 54px; }
+  /* While reading, the sheet's tier buttons are at the bottom, so the "→ S tier" note shows at the top instead. */
+  body.reading .toast { top: 12px; bottom: auto; }
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "demo" "form"; margin-top: 32px; }
   .hero h1 { font-size: 40px; }
   .create-row { flex-direction: column; }

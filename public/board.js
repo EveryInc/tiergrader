@@ -348,6 +348,10 @@ const preview = app.querySelector(".preview");
 const [pHead, pBody, pComments, pBar] = preview.children;
 const TRASH_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
 const pointsLabel = (p) => (p > 0 ? `+${p}` : p < 0 ? `−${-p}` : "0");
+// Previous / next sit beside the tier buttons on wide screens and in the reader's header on phones, where the
+// tier buttons need the whole width (CSS shows one copy or the other).
+const navButtons = `<button class="icon-btn" data-act="prev" title="Previous (←)" aria-label="Previous">‹</button>
+      <button class="icon-btn" data-act="next" title="Next (→)" aria-label="Next">›</button>`;
 
 function render() {
   renderTitle();
@@ -608,16 +612,14 @@ function renderPreview() {
     pHead.innerHTML = `
       <h2 ${OWNER ? `contenteditable="plaintext-only" spellcheck="false" data-edit-item="${it.id}" title="Rename"` : ""}>${esc(it.title)}</h2>
       ${OWNER ? `<button class="icon-btn" data-act="remove-item" title="Remove from collection" aria-label="Remove from collection">${TRASH_ICON}</button>` : ""}
+      <div class="preview-nav head-nav">${navButtons}</div>
       <button class="icon-btn" data-act="close" title="Close (Esc)" aria-label="Close">✕</button>`;
   }
   const placeRow = editable()
     ? `<div class="tier-buttons">${TIERS.map((t) => `<button class="tier-btn" style="--tier:${t.color}" data-place="${t.id}" aria-pressed="${locate(me().id, it.id).tier === t.id}" aria-label="${t.id}: ${esc(t.meaning)}, ${pointsLabel(t.points)} ${Math.abs(t.points) === 1 ? "point" : "points"}" title="${t.id}: ${esc(t.meaning)} (${pointsLabel(t.points)} pts) · press ${t.id} or ${t.points === -1 ? "−" : t.points}"><span class="pts" aria-hidden="true">${pointsLabel(t.points)}</span><span class="letter" aria-hidden="true">${t.id}</span><span class="meaning" aria-hidden="true">${esc(t.meaning)}</span></button>`).join("")}</div>`
     : `<div class="ratings-line">${ratingsLine(it)}</div>`;
   pBar.innerHTML = `${placeRow}
-    <div class="preview-nav">
-      <button class="icon-btn" data-act="prev" title="Previous (←)" aria-label="Previous">‹</button>
-      <button class="icon-btn" data-act="next" title="Next (→)" aria-label="Next">›</button>
-    </div>`;
+    <div class="preview-nav bar-nav">${navButtons}</div>`;
   renderComments(it);
   if (previewBodyFor !== it.id) {
     previewBodyFor = it.id;

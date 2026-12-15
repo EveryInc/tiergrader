@@ -28,7 +28,7 @@
 html, body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-3); }
 a:hover { text-decoration-color: var(--ink); }
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
 input, textarea { font: inherit; color: var(--ink); }
 code { font: 0.9em var(--mono); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -235,12 +235,17 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
 .preview-body .fileinfo { padding: 48px 24px; text-align: center; color: var(--ink-2); display: grid; gap: 14px; justify-items: center; }
 .preview-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 32px; border-top: 1px solid var(--line); background: var(--panel); }
 .preview-nav { display: flex; gap: 2px; margin-left: auto; flex: none; }
+.preview-head .head-nav { display: none; }
+.reader-progress { flex: none; align-self: center; padding: 0 8px; color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+.pool-head .grade-next { display: none; }
 .tier-buttons { display: flex; gap: 6px; align-items: center; }
 .tier-btn {
   width: 46px; height: 40px; border: 1px solid color-mix(in srgb, var(--tier) 70%, var(--ink)); background: color-mix(in srgb, var(--tier) 40%, var(--page));
   color: var(--ink); font: 500 20px/1 var(--serif); cursor: pointer; display: grid; place-items: center;
 }
-.tier-btn:hover { background: var(--tier); }
+/* Only with a real pointer: on touch screens :hover sticks where you tapped, and would make the next item's button
+   look already chosen. */
+@media (hover: hover) { .tier-btn:hover { background: var(--tier); } }
 .tier-btn[aria-pressed="true"] { background: var(--tier); border: 2px solid var(--ink); }
 .ratings-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--ink-2); font-size: 14px; min-width: 0; }
 .ratings-line .who { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 13px; }
@@ -268,7 +273,7 @@ body.reading { overflow: hidden; }
 /* ---------- dialogs ---------- */
 dialog {
   border: 1px solid var(--ink); background: var(--page); color: var(--ink); padding: 0; width: min(620px, calc(100vw - 32px));
-  box-shadow: 0 30px 80px rgba(18, 18, 18, .25); max-height: calc(100vh - 64px);
+  box-shadow: 0 30px 80px rgba(18, 18, 18, .25); max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px);
 }
 dialog::backdrop { background: rgba(18, 18, 18, .52); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 8px; }
@@ -447,20 +452,47 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
-  :root { --card-w: 118px; --card-h: 56px; --label-w: 48px; }
+  /* Three cards across, in the tiers and in the tray, on a ~360-430px phone. */
+  :root { --card-w: 104px; --card-h: 56px; --label-w: 48px; }
+  /* iOS zooms the page in on any field under 16px when it's focused. */
+  .input, .preview-comments .input { font-size: 16px; }
   .topbar { padding: 10px 14px; gap: 10px; }
   .topbar .lockup .every-logo, .topbar .lockup-sep, .topbar .hide-sm { display: none; }
   .title-wrap { padding-left: 0; border-left: 0; }
-  .topbar { flex-wrap: wrap; }
-  .people { order: 3; flex-basis: 100%; max-width: none; }
-  .topbar .me { max-width: 88px; font-size: 13px; }
-  .title-wrap { min-width: 0; }
+  /* Two rows: the title (and your name), then whose ranking beside the buttons. */
+  .topbar { flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .topbar::after { content: ""; order: 2; flex-basis: 100%; }
+  .topbar .lockup .product { font-size: 19px; }
+  .title-wrap { min-width: 0; flex: 1 1 0; }
+  .title-wrap h1 { font-size: 18px; }
+  .title-wrap p { font-size: 12.5px; }
+  .topbar .me { order: 1; max-width: 88px; font-size: 13px; }
+  /* At least room for a chip or two; on the narrowest phones the buttons drop to a row of their own instead. The
+     "2 of 3 rated" summary gives way to the chips, which carry each person's count. */
+  .people { order: 3; flex: 1 1 200px; max-width: none; }
+  .people-sum { display: none; }
+  .topbar-actions { order: 4; gap: 6px; margin-left: auto; }
+  .topbar-actions .btn { height: 30px; padding: 0 10px; font-size: 13px; }
   .board-scroll { padding: 12px 12px 12px; }
   .tier-label .letter { font-size: 28px; }
   .pool-head .hint { display: none; }
-  .reader { padding: 0; place-items: end stretch; }
-  .preview, .preview.fill { width: 100%; height: 88vh; max-height: 88vh; border-width: 1px 0 0; }
-  .preview-head { padding: 16px 12px 12px 18px; }
+  /* dvh, not vh: the visible height, so the tray never covers the tiers when the browser's bars are showing. */
+  .pool { max-height: 36vh; max-height: 36dvh; }
+  .tier-tip { white-space: normal; max-width: calc(100vw - var(--label-w) - 40px); }
+  /* The reader takes the whole screen. The reader is fixed to the visible viewport, so sizing to it (not to vh, which
+     counts the space under the browser's toolbar) keeps the tier buttons on screen. */
+  .reader { padding: 0; place-items: stretch; }
+  .preview, .preview.fill { width: 100%; height: 100%; max-height: 100%; min-height: 0; border-width: 0; }
+  /* The hint above talks about keys; phones get one obvious way in instead. */
+  .pool-head { align-items: center; flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+  .pool-head .grade-next { display: inline-flex; margin-left: auto; height: 34px; }
+  .pool-head .grade-next ~ .btn { margin-left: 0; }
+  .preview-comments { position: relative; }
+  .preview-comments > .toast { position: absolute; left: 50%; bottom: calc(100% + 10px); width: max-content; max-width: calc(100% - 24px); }
+  .preview-head { padding: 12px 8px 10px 18px; align-items: center; }
+  .preview-head .icon-btn { width: 40px; height: 40px; font-size: 20px; }
+  .preview-head .head-nav { display: flex; }
+  .preview-bar .bar-nav { display: none; }
   .preview-head h2 { font-size: 24px; }
   .preview-body .doc, .preview-body pre.plain { padding: 18px 18px 48px; font-size: 16px; }
   .preview-bar { padding: 10px 12px; gap: 8px; }
@@ -475,6 +507,8 @@ body.voice-on .toast { bottom: calc(var(--voice-h) + 12px); }
   body.voice-on .preview, body.voice-on .preview.fill { height: 100%; max-height: 100%; }
   .preview-comments { padding: 8px 12px; }
   .preview-bar .tier-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preview-bar .tier-btn { min-height: 54px; }
+
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "demo" "form"; margin-top: 32px; }
   .hero h1 { font-size: 40px; }
   .create-row { flex-direction: column; }

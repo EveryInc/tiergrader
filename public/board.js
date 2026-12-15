@@ -77,8 +77,9 @@ let toastTimer;
 function toast(message, { action, onAction, sticky = false } = {}) {
   let el = document.querySelector(".toast");
   if (!el) el = Object.assign(document.createElement("div"), { className: "toast", role: "status" });
-  // Inside an open modal dialog, or it would sit under the backdrop.
-  (document.querySelector("dialog[open]") || document.body).append(el);
+  // Inside an open modal dialog, or it would sit under the backdrop. Inside the open reader too, so on phones it can
+  // float just above the comment box and tier buttons instead of over them.
+  (document.querySelector("dialog[open]") || document.querySelector(".reader:not([hidden]) .preview-comments") || document.body).append(el);
   el.innerHTML = `<span>${esc(message)}</span>${action ? `<button type="button">${esc(action)}</button>` : ""}`;
   if (action) el.querySelector("button").onclick = () => { el.remove(); onAction(); };
   clearTimeout(toastTimer);
@@ -218,7 +219,14 @@ function place(moves, { animate = true, record = true, advanceFrom = null } = {}
   if (state.preview && moves.length === 1) {
     const it = byId.get(moves[0].item_id);
     const where = moves[0].tier === UNSORTED ? "Unranked" : `${moves[0].tier} tier`;
-    toast(advanceFrom && !next ? `${it.title} → ${where}. That's everything ranked.` : `${it.title} → ${where}`);
+    // Undo right there, for touch screens with no keyboard: it takes the grade back and returns to that item.
+    toast(advanceFrom && !next ? `${it.title} → ${where}. That's everything ranked.` : `${it.title} → ${where}`, {
+      action: record ? "Undo" : undefined,
+      onAction: () => {
+        if (state.preview) select(it.id);
+        undo();
+      },
+    });
   }
   save(moves);
   return true;
@@ -245,7 +253,16 @@ function applyData(data) {
   const first = !state.data;
   state.data = data;
   byId = new Map(data.items.map((it) => [it.id, it]));
-  if (first) showUrlView();
+  if (first) {
+    showUrlView();
+    // Someone starting a fresh ranking lands in the reader on the first item, not the whole board, unless the link
+    // asks for a particular view or card. Owners still land on the board: they're often running the grade, not grading.
+    const q = new URLSearchParams(location.search);
+    if (!OWNER && !q.has("view") && !q.has("card") && !rankedCount(data.me.id)) {
+      const id = nextUnsorted(null);
+      if (id) Object.assign(state, { selected: id, preview: true });
+    }
+  }
   const valid = (v) => v === "everyone" || v === data.me.id || data.raters.some((r) => r.id === v);
   if (!state.viewing || !valid(state.viewing)) state.viewing = data.me.id;
   if (state.viewing === "everyone" && !others().length) state.viewing = data.me.id;
@@ -348,6 +365,10 @@ const preview = app.querySelector(".preview");
 const [pHead, pBody, pComments, pBar] = preview.children;
 const TRASH_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
 const pointsLabel = (p) => (p > 0 ? `+${p}` : p < 0 ? `−${-p}` : "0");
+// Previous / next sit beside the tier buttons on wide screens and in the reader's header on phones, where the
+// tier buttons need the whole width (CSS shows one copy or the other).
+const navButtons = `<button class="icon-btn" data-act="prev" title="Previous (←)" aria-label="Previous">‹</button>
+      <button class="icon-btn" data-act="next" title="Next (→)" aria-label="Next">›</button>`;
 
 function render() {
   renderTitle();
@@ -471,7 +492,7 @@ function renderBoard() {
       ? "Each card sits in the tier nearest its average"
       : `${esc(raterName(state.viewing))}'s ranking · read-only`;
   html += `<section class="pool${left ? "" : " empty"}">
-    <div class="pool-head"><h2>Unranked</h2><span class="count">${left}</span><span class="hint">${hint}</span>${OWNER ? `<button class="btn small" data-act="add-files">+ Add files</button>` : ""}</div>
+    <div class="pool-head"><h2>Unranked</h2><span class="count">${left}</span><span class="hint">${hint}</span>${edit && left ? `<button class="btn primary grade-next" data-act="grade-next">${left === items().length ? "Start grading" : "Keep grading"} →</button>` : ""}${OWNER ? `<button class="btn small" data-act="add-files">+ Add files</button>` : ""}</div>
     <div class="tier-drop" data-tier="${UNSORTED}">${lists[UNSORTED].map((id) => cardHtml(id, extra?.get(id))).join("")}</div>
     ${edit && !left ? `<div class="pool-done">All ${items().length} ranked. Drag cards any time to change your mind.</div>` : ""}
   </section>`;
@@ -608,16 +629,15 @@ function renderPreview() {
     pHead.innerHTML = `
       <h2 ${OWNER ? `contenteditable="plaintext-only" spellcheck="false" data-edit-item="${it.id}" title="Rename"` : ""}>${esc(it.title)}</h2>
       ${OWNER ? `<button class="icon-btn" data-act="remove-item" title="Remove from collection" aria-label="Remove from collection">${TRASH_ICON}</button>` : ""}
+      ${editable() ? `<span class="reader-progress" title="How many you've graded">${rankedCount(me().id)} / ${items().length}</span>` : ""}
+      <div class="preview-nav head-nav">${navButtons}</div>
       <button class="icon-btn" data-act="close" title="Close (Esc)" aria-label="Close">✕</button>`;
   }
   const placeRow = editable()
     ? `<div class="tier-buttons">${TIERS.map((t) => `<button class="tier-btn" style="--tier:${t.color}" data-place="${t.id}" aria-pressed="${locate(me().id, it.id).tier === t.id}" aria-label="${t.id}: ${esc(t.meaning)}, ${pointsLabel(t.points)} ${Math.abs(t.points) === 1 ? "point" : "points"}" title="${t.id}: ${esc(t.meaning)} (${pointsLabel(t.points)} pts) · press ${t.id} or ${t.points === -1 ? "−" : t.points}"><span class="pts" aria-hidden="true">${pointsLabel(t.points)}</span><span class="letter" aria-hidden="true">${t.id}</span><span class="meaning" aria-hidden="true">${esc(t.meaning)}</span></button>`).join("")}</div>`
     : `<div class="ratings-line">${ratingsLine(it)}</div>`;
   pBar.innerHTML = `${placeRow}
-    <div class="preview-nav">
-      <button class="icon-btn" data-act="prev" title="Previous (←)" aria-label="Previous">‹</button>
-      <button class="icon-btn" data-act="next" title="Next (→)" aria-label="Next">›</button>
-    </div>`;
+    <div class="preview-nav bar-nav">${navButtons}</div>`;
   renderComments(it);
   if (previewBodyFor !== it.id) {
     previewBodyFor = it.id;
@@ -1127,6 +1147,9 @@ app.addEventListener("click", (e) => {
     state.table = !state.table;
     render();
     syncUrl();
+  } else if (act === "grade-next") {
+    const id = nextUnsorted(null);
+    if (id) select(id, { open: true, scroll: false });
   } else if (act === "prev") step(-1);
   else if (act === "next") step(1);
   else if (act === "close") select(null, { open: false });

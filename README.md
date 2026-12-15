@@ -29,7 +29,7 @@ No dependencies to install: Node 24+ (`node:sqlite`, `node:http`). The page load
 - **Each file is a card.** Click one to read it in a modal: just the title and the post, image, page or PDF, with the tier buttons underneath. Anything else downloads. Only raster images, PDF, audio and video are served as-is; everything else (HTML, SVG, text…) is served in a sandbox with no access to the app.
 - **Scoring:** S 4 · A 3 · B 2 · C 1 · D 0 · F −1. Unplaced cards don't count. The "Everyone" view puts each card in the tier nearest its average (ties round up) and shows each person's vote on it; "Table" lists them all.
 - **Live:** open pages update as people rank, files are added, or links are made.
-- **Every view has its own link.** The address bar follows what's on screen, so you can share or bookmark it, and Back and Forward retrace it: `?view=lauren` (one person's ranking, by name), `?view=everyone` (the average; add `&table=1` for the table), and `&card=<id>` with the reader open on that card. A link with none of these opens your own ranking, as before.
+- **Every view has its own link.** The address bar follows what's on screen, so you can share or bookmark it, and Back and Forward retrace it: `?view=lauren` (one person's ranking, by name), `?view=everyone` (the average; add `&table=1` for the table), and `&card=<id>` with the reader open on that card. A link with none of these opens your own ranking; if you haven't graded anything yet on a personal link, it opens the reader on the first item so you can start straight away.
 - **Title and note:** the top bar shows each on one line. Click either to read them in full, with how many files and people there are; the owner renames the grade and edits the note there.
 - People can see each other's rankings by default; the owner can turn that off in Share.
 - **Examples:** three example tier grades are seeded at startup (`public/examples.js`, also acted out by the landing-page demo). `/try/<slug>` gives each visitor a private guest ranking next to Dan's and Kate's; guests never see each other, and are cleared after two weeks.
@@ -63,7 +63,7 @@ Click a card to open it in the reader, then:
 | `⌘Z` | Undo |
 | `?` | All shortcuts |
 
-After you place an unsorted card the next unsorted one opens, so grading is read, key, read, key. Plain letters work because nothing on the board takes typing; on a Mac, `⌥S` etc. also work (the app reads the physical key, so `ß` still means S).
+After you place an unsorted card the next unsorted one opens, so grading is read, key, read, key. On a phone it's read, tap: the tier buttons are under the passage, the note after each grade has **Undo**, and **Start grading** in the Unranked tray opens the first one. Plain letters work because nothing on the board takes typing; on a Mac, `⌥S` etc. also work (the app reads the physical key, so `ß` still means S).
 
 ## Who can make collections
 

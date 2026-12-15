@@ -253,7 +253,16 @@ function applyData(data) {
   const first = !state.data;
   state.data = data;
   byId = new Map(data.items.map((it) => [it.id, it]));
-  if (first) showUrlView();
+  if (first) {
+    showUrlView();
+    // Someone starting a fresh ranking lands in the reader on the first item, not the whole board, unless the link
+    // asks for a particular view or card. Owners still land on the board: they're often running the grade, not grading.
+    const q = new URLSearchParams(location.search);
+    if (!OWNER && !q.has("view") && !q.has("card") && !rankedCount(data.me.id)) {
+      const id = nextUnsorted(null);
+      if (id) Object.assign(state, { selected: id, preview: true });
+    }
+  }
   const valid = (v) => v === "everyone" || v === data.me.id || data.raters.some((r) => r.id === v);
   if (!state.viewing || !valid(state.viewing)) state.viewing = data.me.id;
   if (state.viewing === "everyone" && !others().length) state.viewing = data.me.id;
